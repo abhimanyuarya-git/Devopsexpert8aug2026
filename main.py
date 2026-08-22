@@ -67,5 +67,4 @@ if __name__ == "__main__":
     verify_count()
 
 
-
-#
+#testing git commands
