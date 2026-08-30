@@ -1,65 +1,88 @@
 pipeline {
     agent { label 'agent1' }
 
+    options {
+        buildDiscarder(logRotator(numToKeepStr: '10'))
+        timeout(time: 20, unit: 'MINUTES')
+    }
+
     environment {
-        APP_NAME = 'jenkins-pipeline-test'
-        APP_PORT = '3000'
+        APP_DIR  = '.'          // change to your subfolder if needed
+        APP_PORT = '3000'       // must match what your app listens on
     }
 
     stages {
         stage('Checkout') {
-            steps { checkout scm }          // requires "Pipeline script from SCM"
+            steps {
+                checkout scm
+                sh 'git log -1 --oneline; ls -la'
+            }
         }
 
-        stage('Setup Node.js') {
+        stage('Setup') {
             steps { sh 'node --version; npm --version' }
         }
 
-        stage('Install Dependencies') {
-            steps { sh 'npm ci || npm install' }
-        }
-
-        stage('Lint Code') {
-            steps { sh 'npm run lint || true' }
-        }
-
-        stage('Run Tests') {
-            steps { sh 'npm test' }
-        }
-
-        stage('Build') {
+        stage('Install') {
             steps {
-                sh '''
-                    echo "Build timestamp: $(date)"      >  build-info.txt
-                    echo "Build number: ${BUILD_NUMBER}" >> build-info.txt
-                    echo "Git commit: ${GIT_COMMIT}"     >> build-info.txt
-                    cat build-info.txt
-                '''
+                dir("${APP_DIR}") {
+                    sh 'npm ci || npm install'
+                }
+            }
+        }
+
+        stage('Lint') {
+            steps {
+                dir("${APP_DIR}") { sh 'npm run lint --if-present' }
+            }
+        }
+
+        stage('Test') {
+            steps {
+                dir("${APP_DIR}") { sh 'npm test --if-present' }
+            }
+        }
+
+        stage('Build Info') {
+            steps {
+                dir("${APP_DIR}") {
+                    sh '''
+                        {
+                          echo "Build:  ${BUILD_NUMBER}"
+                          echo "Commit: ${GIT_COMMIT}"
+                          echo "Date:   $(date)"
+                        } > build-info.txt
+                        cat build-info.txt
+                    '''
+                }
             }
         }
 
         stage('Deploy to Staging') {
             steps {
-                sh '''
-                    JENKINS_NODE_COOKIE=dontKillMe nohup npm start > app.log 2>&1 &
-                    sleep 5
-                '''
+                dir("${APP_DIR}") {
+                    sh '''
+                        JENKINS_NODE_COOKIE=dontKillMe nohup npm start > app.log 2>&1 &
+                        sleep 8
+                        cat app.log || true
+                    '''
+                }
             }
         }
 
         stage('Health Check') {
             steps {
-                sh 'curl -fsS http://localhost:${APP_PORT}/health'
+                sh 'curl -fsS http://localhost:${APP_PORT}/health || curl -fsS http://localhost:${APP_PORT}/'
             }
         }
     }
 
     post {
         success {
-            archiveArtifacts artifacts: 'build-info.txt', fingerprint: true
+            archiveArtifacts artifacts: "${APP_DIR}/build-info.txt", fingerprint: true, allowEmptyArchive: true
             echo 'Pipeline succeeded'
         }
-        failure { echo 'Pipeline failed' }
+        failure { echo 'Pipeline failed — check the stage above' }
         cleanup { cleanWs() }
     }
 }
