@@ -7,5 +7,5 @@ http.createServer((req, res) => {
     return res.end(JSON.stringify({ status: 'ok', uptime: process.uptime() }));
   }
   res.writeHead(200, { 'Content-Type': 'text/plain' });
-  res.end('Hello from Jenkins pipeline\n');
+  res.end('Hello from Jenkins pipeline triggered via Github\n');
 }).listen(PORT, () => console.log(`listening on ${PORT}`));
