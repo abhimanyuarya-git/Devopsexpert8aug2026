@@ -1,98 +1,65 @@
 pipeline {
     agent { label 'agent1' }
-    
+
     environment {
-        NODE_VERSION = '18'
         APP_NAME = 'jenkins-pipeline-test'
+        APP_PORT = '3000'
     }
-    
+
     stages {
         stage('Checkout') {
-            steps {
-                echo 'Checking out code from GitHub...'
-                checkout scm
-            }
+            steps { checkout scm }          // requires "Pipeline script from SCM"
         }
-        
+
         stage('Setup Node.js') {
-            steps {
-                echo 'Setting up Node.js environment...'
-                sh '''
-                    node --version
-                    npm --version
-                '''
-            }
+            steps { sh 'node --version; npm --version' }
         }
-        
+
         stage('Install Dependencies') {
-            steps {
-                echo 'Installing npm dependencies...'
-                sh 'npm install'
-            }
+            steps { sh 'npm ci || npm install' }
         }
-        
+
         stage('Lint Code') {
-            steps {
-                echo 'Running ESLint...'
-                sh 'npm run lint || true'
-            }
+            steps { sh 'npm run lint || true' }
         }
-        
+
         stage('Run Tests') {
-            steps {
-                echo 'Running unit tests...'
-                sh 'npm test'
-            }
-            post {
-                always {
-                    echo 'Test stage completed'
-                }
-            }
+            steps { sh 'npm test' }
         }
-        
+
         stage('Build') {
             steps {
-                echo 'Building application...'
                 sh '''
-                    echo "Build timestamp: $(date)" > build-info.txt
+                    echo "Build timestamp: $(date)"      >  build-info.txt
                     echo "Build number: ${BUILD_NUMBER}" >> build-info.txt
-                    echo "Git commit: ${GIT_COMMIT}" >> build-info.txt
+                    echo "Git commit: ${GIT_COMMIT}"     >> build-info.txt
+                    cat build-info.txt
                 '''
             }
         }
-        
+
         stage('Deploy to Staging') {
             steps {
-                echo 'Deploying to staging environment...'
                 sh '''
-                    echo "Starting application on port 3001..."
-                    nohup npm start > app.log 2>&1 &
+                    JENKINS_NODE_COOKIE=dontKillMe nohup npm start > app.log 2>&1 &
                     sleep 5
-                    echo "Application deployed successfully"
                 '''
             }
         }
-        
+
         stage('Health Check') {
             steps {
-                echo 'Performing health check...'
-                sh '''
-                    curl -f http://localhost:3000/health || echo "Health check failed"
-                '''
+                sh 'curl -fsS http://localhost:${APP_PORT}/health'
             }
         }
     }
-    
+
     post {
-        always {
-            echo 'Pipeline execution completed'
-            cleanWs()
-        }
         success {
-            echo 'Pipeline succeeded! 🎉'
+            archiveArtifacts artifacts: 'build-info.txt', fingerprint: true
+            echo 'Pipeline succeeded'
         }
-        failure {
-            echo 'Pipeline failed! ❌'
-        }
+        failure { echo 'Pipeline failed' }
+        cleanup { cleanWs() }
     }
 }
