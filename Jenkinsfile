@@ -62,9 +62,14 @@ pipeline {
             steps {
                 dir("${APP_DIR}") {
                     sh '''
-                        JENKINS_NODE_COOKIE=dontKillMe nohup npm start > app.log 2>&1 &
-                        sleep 8
-                        cat app.log || true
+                        sudo /usr/bin/systemctl stop demo-app || true
+
+                        rm -rf /home/jenkins/app/*
+                        cp -r . /home/jenkins/app/
+
+                        sudo /usr/bin/systemctl restart demo-app
+                        sleep 3
+                        sudo /usr/bin/systemctl --no-pager status demo-app
                     '''
                 }
             }
