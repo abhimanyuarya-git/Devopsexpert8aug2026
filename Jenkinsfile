@@ -64,12 +64,15 @@ pipeline {
                     sh '''
                         sudo /usr/bin/systemctl stop demo-app || true
 
-                        rm -rf /home/jenkins/app/*
-                        cp -r . /home/jenkins/app/
+                        rm -rf /home/jenkins/app
+                        mkdir -p /home/jenkins/app
+                        cp -r ./* /home/jenkins/app/
 
                         sudo /usr/bin/systemctl restart demo-app
                         sleep 3
-                        sudo /usr/bin/systemctl --no-pager status demo-app
+
+                        systemctl --no-pager --full status demo-app || true
+                        systemctl is-active demo-app
                     '''
                 }
             }
